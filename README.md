@@ -132,7 +132,7 @@ See `docs/rejected-approaches.md` for the full list with evidence:
 | Custom Watch transport | ⚠️ impractical | would require re-implementing accessory/link negotiation + key material; not attempted |
 | **UI automation** (accessibility / automated taps over OHealth UI) | ✅ workable | indirect, UI-level only — not an API integration; drives OHealth's own screens via accessibility/taps, no protocol access |
 | **OHealth data export** (user-driven) + file ingestion | ✅ workable | offline snapshot |
-| OHealth cloud (web endpoints) | ❓ unknown | not researched |
+| **OHealth cloud** | ✅ feasible | needs your own account login; see `docs/cloud.md`, tools in `cloud/` |
 
 ---
 

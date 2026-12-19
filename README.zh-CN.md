@@ -132,7 +132,7 @@ transport → BTClient.onMessageReceived → dispatchMsgResponse → dispatchToL
 | 自建手表传输通道 | ⚠️ 不切实际 | 需要重实现配件/链路协商 + 密钥材料；未尝试 |
 | **UI 自动化**（无障碍 / 自动点击 OHealth 界面） | ✅ 可行 | **间接、仅界面层——不是 API 接入**；驱动 OHealth 自己的界面（无障碍/点击），不触碰协议 |
 | **OHealth 数据导出**（用户手动）+ 文件读取 | ✅ 可行 | 离线快照 |
-| OHealth 云端（web 端点） | ❓ 未知 | 未研究 |
+| **OHealth 云端** | ✅ 可行 | 需本人账号登录；见 `docs/cloud.zh-CN.md`，工具在 `cloud/` |
 
 ---
 
