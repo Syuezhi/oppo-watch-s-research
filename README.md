@@ -138,7 +138,7 @@ See `docs/rejected-approaches.md` for the full list with evidence:
 
 ## Reproduction
 
-See `docs/experiments.md` and `research/timeline.md` for the full experiment log, commands used (baksmali pipeline, Shizuku/adb shell observations), and raw evidence pointers. No proprietary APKs, decompiled sources, or key material are included in this repository.
+Step-by-step reproduction (tool versions, commands, expected output) is in `docs/reproduce.md`; the full experiment log and timeline are in `docs/experiments.md` and `research/timeline.md`. No proprietary APKs, decompiled sources, or key material are included in this repository.
 
 ---
 

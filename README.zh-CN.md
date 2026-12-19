@@ -138,7 +138,7 @@ transport → BTClient.onMessageReceived → dispatchMsgResponse → dispatchToL
 
 ## 复现
 
-完整实验日志、使用过的命令（baksmali 流水线、Shizuku/adb shell 观察）与原始证据指引见 `docs/experiments.md` 与 `research/timeline.md`。本仓库不包含任何专有 APK、反编译源码或密钥材料。
+逐步复现（工具版本、命令、预期输出）见 `docs/reproduce.zh-CN.md`；完整实验日志与时间线见 `docs/experiments.zh-CN.md` 与 `research/timeline.zh-CN.md`。本仓库不包含任何专有 APK、反编译源码或密钥材料。
 
 ---
 
