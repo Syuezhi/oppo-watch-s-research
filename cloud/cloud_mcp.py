@@ -296,13 +296,25 @@ def _post(path, body_obj, auth, timeout=20):
         errors='replace',
     )
 
+    rc = r.returncode
+    if rc != 0:
+        return {"errorCode": "curl_exit_%d" % rc, "http_error": rc,
+                "body": "transport_error"}
     try:
-        return json.loads(r.stdout)
+        parsed = json.loads(r.stdout)
     except Exception:
-        return {
-            "http_error": r.returncode,
-            "body": "non_json_response",
-        }
+        return {"errorCode": "invalid_response", "http_error": rc,
+                "body": "non_json_response"}
+    if parsed is None:
+        return {"errorCode": "invalid_response", "http_error": rc,
+                "body": "json_null"}
+    if not isinstance(parsed, dict):
+        return {"errorCode": "invalid_response", "http_error": rc,
+                "body": "json_" + type(parsed).__name__}
+    if "errorCode" not in parsed:
+        return {"errorCode": "missing_error_code", "http_error": rc,
+                "body": "missing_error_code"}
+    return parsed
 def _db():
     con = sqlite3.connect(CACHE_DB)
     con.execute("""CREATE TABLE IF NOT EXISTS cloud_data(
@@ -325,7 +337,24 @@ def _cache(metric: str, items: list) -> int:
     return n
 
 def _api_ok(response):
-    return response.get("errorCode") in (0, "0")
+    if not isinstance(response, dict):
+        return False
+    code = response.get("errorCode")
+    if isinstance(code, bool) or not isinstance(code, (int, str)):
+        return False
+    return code == 0 or code == "0"
+
+
+def _error_code(response):
+    """Return a non-empty error identifier for a non-success response."""
+    if isinstance(response, dict):
+        code = response.get("errorCode")
+        if isinstance(code, bool) or not isinstance(code, (int, str)):
+            return "invalid_response"
+        if code != "":
+            return code
+        return "missing_error_code"
+    return "invalid_response"
 
 def _records(body):
     """Convert common cloud response shapes to top-level records without flattening nested dataList."""
@@ -370,7 +399,7 @@ def _fetch_versioned_sport(metric, auth, days):
     for _ in range(100):
         response = _post(version_endpoint, {field: max(cursor, since), "queryFlag": 0}, auth)
         if not _api_ok(response):
-            return None, response.get("errorCode")
+            return None, _error_code(response)
         body = response.get("body") or {}
         page = _version_values(body)
         if not page:
@@ -394,7 +423,7 @@ def _fetch_versioned_sport(metric, auth, days):
             request["encryptKeyEnc"] = auth["encrypt_key_enc"]
         response = _post(ENDPOINTS[metric][0], request, auth)
         if not _api_ok(response):
-            return None, response.get("errorCode")
+            return None, _error_code(response)
         items.extend(_records(response.get("body")))
     return items, None
 
@@ -407,7 +436,7 @@ def _fetch_versions(path, auth, query_flag=None, since=0):
             request["queryFlag"] = query_flag
         response = _post(path, request, auth)
         if not _api_ok(response):
-            return None, response.get("errorCode")
+            return None, _error_code(response)
         body = response.get("body") or {}
         page = _version_values(body)
         if not page:
@@ -426,6 +455,23 @@ def _first_day_timestamp(days):
     first_day = today - datetime.timedelta(days=max(days, 1) - 1)
     return _beijing_day_window(first_day)[0]
 
+
+def _split_day_windows(start_ts, end_ts, span_ms=86_400_000):
+    """Split inclusive [start_ts, end_ts] into half-open windows [s, e) of at most span_ms.
+
+    The service treats startModifiedTimestamp as inclusive and endModifiedTimestamp
+    as exclusive (verified empirically: [T,T] -> 0, [T,T+1] -> includes T).
+    So each window ends at start+span_ms (exclusive), and the final one ends at
+    end_ts+1 to include end_ts itself.
+    """
+    windows = []
+    start = start_ts
+    while start <= end_ts:
+        end = min(start + span_ms, end_ts + 1)
+        windows.append((start, end))
+        start = end
+    return windows
+
 def _fetch_versioned_details(metric, auth, days):
     versions, error = _fetch_versions(VERSIONED_SINGLE[metric], auth, query_flag=0,
                                       since=_first_day_timestamp(days))
@@ -440,7 +486,7 @@ def _fetch_versioned_details(metric, auth, days):
             request["queryFlag"] = query_flag
         response = _post(ENDPOINTS[metric][0], request, auth)
         if not _api_ok(response):
-            return None, response.get("errorCode")
+            return None, _error_code(response)
         items.extend(_records(response.get("body")))
     return items, None
 
@@ -470,7 +516,7 @@ def _fetch_versioned_stats(metric, auth, days):
                 start = 0
                 items.clear()
                 continue
-            return None, response.get("errorCode")
+            return None, _error_code(response)
         body = response.get("body") or {}
         page = _records(body)
         items.extend(page)
@@ -585,8 +631,12 @@ def cloud_sync(metric: MetricName, days: int = 7) -> dict:
         all_ts = []
         cursor = 0
         while True:
-            b = (_post("v3/c2s/health/sleep/querySleepDayStatVersion",
-                       {"queryFlag": 0, "modifiedTimestamp": cursor}, auth).get("body") or {})
+            r = _post("v3/c2s/health/sleep/querySleepDayStatVersion",
+                      {"queryFlag": 0, "modifiedTimestamp": cursor}, auth)
+            if not _api_ok(r):
+                return {"error": "sleep version query failed",
+                        "errorCode": _error_code(r)}
+            b = r.get("body") or {}
             lst = b.get("modifiedTimestampList") or []
             if not lst:
                 break
@@ -598,20 +648,24 @@ def cloud_sync(metric: MetricName, days: int = 7) -> dict:
         for ts in all_ts:
             r = _post("v5/c2s/health/sleep/querySleepDayStatData",
                       {"queryFlag": 1, "modifiedTimestamp": ts}, auth)
-            if r.get("errorCode") == 0 and isinstance(r.get("body"), list):
+            if not _api_ok(r):
+                return {"error": "sleep data query failed",
+                        "errorCode": _error_code(r)}
+            if isinstance(r.get("body"), list):
                 items.extend(r["body"])
     elif metric == "wrist_temperature":
         # 统计接口使用修改时间版本游标；按版本范围拉取每日腕部温度统计。
+        since = _first_day_timestamp(days)
         all_ts = []
-        cursor = 0
+        cursor = since
         while True:
             r = _post(
                 "v4/c2s/health/wrist/temperature/queryWristTemperatureStatVersion",
                 {"queryFlag": 0, "modifiedTimestamp": cursor}, auth
             )
-            if r.get("errorCode") != 0:
+            if not _api_ok(r):
                 return {"error": "wrist temperature version query failed",
-                        "errorCode": r.get("errorCode")}
+                        "errorCode": _error_code(r)}
             b = r.get("body") or {}
             page = b.get("modifiedTimestampList") or []
             if not page:
@@ -621,18 +675,20 @@ def cloud_sync(metric: MetricName, days: int = 7) -> dict:
             if new_cursor <= cursor or not b.get("hasMore"):
                 break
             cursor = new_cursor
+        all_ts = sorted({ts for ts in all_ts if ts >= since})
         if all_ts:
-            r = _post(
-                ep,
-                {"startModifiedTimestamp": min(all_ts),
-                 "endModifiedTimestamp": max(all_ts)}, auth
-            )
-            if r.get("errorCode") != 0:
-                return {"error": "wrist temperature data query failed",
-                        "errorCode": r.get("errorCode")}
-            b = r.get("body") or {}
-            if isinstance(b, dict):
-                items.extend(b.get("dataList") or [])
+            for window_start, window_end in _split_day_windows(min(all_ts), max(all_ts)):
+                r = _post(
+                    ep,
+                    {"startModifiedTimestamp": window_start,
+                     "endModifiedTimestamp": window_end}, auth
+                )
+                if not _api_ok(r):
+                    return {"error": "wrist temperature data query failed",
+                            "errorCode": _error_code(r)}
+                b = r.get("body") or {}
+                if isinstance(b, dict):
+                    items.extend(b.get("dataList") or [])
     elif metric in VERSIONED_SINGLE:
         items, error = _fetch_versioned_details(metric, auth, days)
         if error is not None:
@@ -675,27 +731,29 @@ def cloud_sync(metric: MetricName, days: int = 7) -> dict:
             dint = int((today - _dt.timedelta(days=back)).strftime("%Y%m%d"))
             for flag in (0, 1):
                 r = _post(ep, {"date": dint, "queryFlag": flag}, auth)
+                if not _api_ok(r):
+                    return {"error": "app usage query failed",
+                            "errorCode": _error_code(r)}
                 b = r.get("body") or {}
-                if r.get("errorCode") == 0:
-                    items.extend(b.get("dataList") or [])
+                items.extend(b.get("dataList") or [])
     elif metric == "app_usage_detail":
         today = datetime.datetime.now(BEIJING).date()
         for back in range(max(days, 1)):
             day = today - datetime.timedelta(days=back)
             date = int(day.strftime("%Y%m%d"))
             r = _post(ep, {"startDate": date, "endDate": date}, auth)
-            if r.get("errorCode") != 0:
+            if not _api_ok(r):
                 return {"error": "app usage detail query failed",
-                        "errorCode": r.get("errorCode"),
+                        "errorCode": _error_code(r),
                         "httpError": r.get("http_error")}
             items.extend(_records(r.get("body")))
     elif metric == "sport_goal":
         r = _post(ep, {}, auth)
-        if r.get("errorCode") == 0:
+        if _api_ok(r):
             items.extend(_records(r.get("body")))
         else:
             return {"error": "sport goal query failed",
-                    "errorCode": r.get("errorCode"),
+                    "errorCode": _error_code(r),
                     "httpError": r.get("http_error")}
     elif metric == "tumble":
         import datetime as _dt
@@ -703,17 +761,25 @@ def cloud_sync(metric: MetricName, days: int = 7) -> dict:
         for back in range(max(days, 1)):
             end = int(_dt.datetime.combine(today - _dt.timedelta(days=back), _dt.time.min).timestamp()*1000)
             r = _post(ep, {"timestamp": end}, auth)
+            if not _api_ok(r):
+                return {"error": "tumble query failed",
+                        "errorCode": _error_code(r)}
             b = r.get("body") or {}
-            if r.get("errorCode") == 0:
-                items.extend(b.get("tumbleRecordList") or [])
+            items.extend(b.get("tumbleRecordList") or [])
     elif metric == "insight":
         r = _post("v5/c2s/insight/queryRecentData", {}, auth)
-        if r.get("errorCode") == 0 and r.get("body"):
+        if not _api_ok(r):
+            return {"error": "insight query failed",
+                    "errorCode": _error_code(r)}
+        if r.get("body"):
             items.append(r["body"])
     elif metric == "weight":
         r = _post(ep, {"userTagId": auth.get("ssoid"),
                        "pageSize": 100, "modifiedTime": 0, "order": 1}, auth)
-        if r.get("errorCode") == 0 and isinstance(r.get("body"), list):
+        if not _api_ok(r):
+            return {"error": "weight query failed",
+                    "errorCode": _error_code(r)}
+        if isinstance(r.get("body"), list):
             items.extend(r["body"])
     else:
         today0 = int(datetime.datetime.combine(datetime.date.today(), datetime.time.min).timestamp()*1000)
@@ -722,13 +788,13 @@ def cloud_sync(metric: MetricName, days: int = 7) -> dict:
             body = {"startTimestamp": start, "endTimestamp": start + 86399999}
             r = _post(ep, body, auth)
             b = r.get("body")
-            if r.get("errorCode") == 0 and isinstance(b, list):
+            if _api_ok(r) and isinstance(b, list):
                 items.extend(b)
-            elif r.get("errorCode") == 0 and isinstance(b, dict):
+            elif _api_ok(r) and isinstance(b, dict):
                 for v in b.values():
                     if isinstance(v, list): items.extend(v)
-            elif r.get("errorCode") != 0:
-                return {"error": f"day {d} failed", "errorCode": r.get("errorCode"),
+            elif not _api_ok(r):
+                return {"error": f"day {d} failed", "errorCode": _error_code(r),
                         "httpError": r.get("http_error")}
     n = _cache(metric, items)
     if metric == "wrist_temperature" or metric in {
