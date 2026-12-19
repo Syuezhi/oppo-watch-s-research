@@ -53,6 +53,20 @@ python3 research/scripts/dex_scan.py smali 'sendMsg'
 | 接收侧处理器 | 路径 `sporthealth/receive` | 191 个文件 |
 | `MessageEvent` 构造点（classes12） | `MessageEvent;-><init>` | 63 处 |
 | `MsgType.create` 注册 | `MsgType;->create` | 42 条 |
+### 寄存器回溯
+`research/scripts/smali_regtrack.py`：从 invoke 行往回走，找到每个参数寄存器最近的一次赋值——const、move、move-result（钻到被调方法里看它 return 什么）、sget（字段声明上有字面值才算）。解不出来就记 `?`。
+```sh
+python3 research/scripts/smali_regtrack.py smali/classes12 \
+    --call 'MessageEvent;-><init>(II[B)V' --args 1,2
+# com/…/DataSyncRepository.smali:1455  …  0x5  0xe5
+
+python3 research/scripts/smali_regtrack.py smali/classes12 \
+    --call 'MsgProcessor$MsgType;->create(II)' --args 0,1
+```
+`--args` 是 invoke 寄存器列表里的下标：`MessageEvent.<init>` 是实例方法，0 号是 this，所以 svc、cmd 是 1、2。
+
+在 classes12 上重跑：`MessageEvent` 构造点 80 处（其中 67 处两个参数都解出），`MsgType.create` 47 处。`protocol-tables.*` 里的表（63 / 42）是先前一版脚本按更紧的口径筛的；差的那几条，是那版排掉、或这一版还解析不出来的。
+
 ---
 ## 5. 验权限（signature）
 ```sh

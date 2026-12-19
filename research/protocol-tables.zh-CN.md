@@ -104,6 +104,6 @@
 
 ## 注
 
-- 使用 Python 寄存器回溯脚本在 baksmali 输出上提取（分析时可用 classes2–14）。
+- 使用 Python 寄存器回溯脚本在 baksmali 输出上提取（分析时可用 classes2–14）。脚本：`research/scripts/smali_regtrack.py`（重写版，用法见 `docs/reproduce.zh-CN.md`）。
 - 此处的 `svc`/`cmd` 值为**构造函数处挂载的原值**：第一个 int 参数 → `mServiceId`，第二个 → `mCommandId`（依据 `MessageEvent.<init>(II[B)` 的字段存储，已在多组样本上验证）。
 - 仅列出方法窗口内可解析常量 ≥2 个的条目；畸形/歧义位置已排除。

@@ -102,6 +102,6 @@ Source: classes12.dex, extracted via register backtracking of `MessageEvent;-><i
 
 ## Notes
 
-- Extracted with a Python register-backtracking script over baksmali output (classes2–14 available at analysis time).
+- Extracted with a Python register-backtracking script over baksmali output (classes2–14 available at analysis time). Script: `research/scripts/smali_regtrack.py` (re-implementation; usage in `docs/reproduce.md`).
 - `svc`/`cmd` values here are **as-mounted on the constructor**: first int argument → `mServiceId`, second → `mCommandId` (per `MessageEvent.<init>(II[B)` field stores, verified on multiple samples).
 - Only entries with ≥2 resolvable constants within the method window are listed; malformed/ambiguous sites were excluded.

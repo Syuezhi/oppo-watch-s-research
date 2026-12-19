@@ -53,6 +53,20 @@ The numbers we got:
 | Receive-side handlers | path `sporthealth/receive` | 191 files |
 | `MessageEvent` construction sites (classes12) | `MessageEvent;-><init>` | 63 |
 | `MsgType.create` registrations | `MsgType;->create` | 42 |
+### Register backtracking
+`research/scripts/smali_regtrack.py`: from an invoke line it walks backwards to the nearest definition of each argument register — const, move, move-result (dives into the callee to see what it returns), sget (only when the field declaration carries a literal). Anything else is printed as `?`.
+```sh
+python3 research/scripts/smali_regtrack.py smali/classes12 \
+    --call 'MessageEvent;-><init>(II[B)V' --args 1,2
+# com/…/DataSyncRepository.smali:1455  …  0x5  0xe5
+
+python3 research/scripts/smali_regtrack.py smali/classes12 \
+    --call 'MsgProcessor$MsgType;->create(II)' --args 0,1
+```
+`--args` indexes the invoke register list: `MessageEvent.<init>` is an instance method, so 0 is `this`; svc and cmd are 1 and 2.
+
+Re-run on classes12: 80 `MessageEvent` construction sites (67 with both arguments resolved), 47 `MsgType.create` calls. The `protocol-tables.*` tables (63 / 42) came from an earlier script with a tighter filter; the difference is what that version excluded or what this one still cannot resolve.
+
 ---
 ## 5. Verify the permission (signature)
 ```sh
