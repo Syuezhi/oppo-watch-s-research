@@ -14,6 +14,7 @@ Research notes on the communication architecture between **OPPO Watch S (OWWE262
 | Transport/channel layer for third-party apps | **Blocked** — signature-level permission (`com.heytap.wearable.linkservice.permission.WEARABLE: signature`) |
 | Health Connect route | **Not applicable on tested device** — OHealth writes no Watch data to HC |
 | OHealth broadcast triggers | **Local refresh only** — no Watch sync triggered |
+| **OHealth cloud (own account)** | **Feasible** — account login + signed requests; 25 metrics over 7 days (`docs/cloud.md`) |
 | **Overall grade for OHealth→HealthConnect→3rd-party route** | **C — not viable on tested configuration** |
 
 ---

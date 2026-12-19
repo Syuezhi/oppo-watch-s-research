@@ -14,6 +14,7 @@
 | 第三方 App 的传输/通道层 | **封锁** —— signature 级权限（`com.heytap.wearable.linkservice.permission.WEARABLE: signature`） |
 | Health Connect 路线 | **在所测设备上不成立** —— OHealth 不向 HC 写入任何手表数据 |
 | OHealth 广播触发 | **仅本地刷新** —— 不触发手表同步 |
+| **OHealth 云端（本人账号）** | **可行** —— 账号登录 + 签名请求；7 天 25 个指标（`docs/cloud.zh-CN.md`） |
 | **OHealth→HealthConnect→第三方 路线总评级** | **C —— 在所测配置上不可行** |
 
 ---

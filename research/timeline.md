@@ -45,6 +45,12 @@ Condensed log of the investigation that produced this repository. Dates relative
 
 ---
 
+## Phase 11 — Cloud (added 2026-12-19)
+- OHealth syncs data to `sport.health.heytapmobi.com`; own-account login + signed requests read it.
+- 7-day window: 25 metrics, 10603 rows. See `docs/cloud.md`.
+
+---
+
 ## Final State
 
 | Layer | Result |
@@ -52,4 +58,4 @@ Condensed log of the investigation that produced this repository. Dates relative
 | Protocol | ⭐ Recovered (documented here) |
 | Channel | 🔒 Signature-locked |
 | Data egress (HC) | 🚫 Not present |
-| Remaining live routes | UI automation / user-driven export / cloud (unresearched) |
+| Remaining live routes | UI automation / user-driven export / cloud (verified 2026-12-19, see `docs/cloud.md`) |
