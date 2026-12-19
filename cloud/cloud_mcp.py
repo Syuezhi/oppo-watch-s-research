@@ -233,39 +233,76 @@ def _load_auth():
     assert a.get("token"), "auth.json 缺 token"
     return a
 
+def _curl_config_quote(value):
+    """转义 curl config 双引号值，拒绝可能造成配置注入的控制字符。"""
+    value = str(value)
+    if any(ord(c) < 0x20 or ord(c) == 0x7f for c in value):
+        raise ValueError("curl config value contains forbidden control characters")
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
 def _post(path, body_obj, auth, timeout=20):
-    """用curl发请求 — python urllib的TLS指纹被网关10103拒绝(2026-09-22实测), curl能过"""
-    body = json.dumps(body_obj, separators=(',',':'))
+    """通过 curl config stdin 发送请求，避免凭证和请求体出现在进程参数中。"""
+    body = json.dumps(body_obj, separators=(',', ':'))
     hdrs = {
-        'appid': APPID, 'app-package': APP_PACKAGE,
-        'nonce': _new_nonce(), 'timestamp': _new_ts(),
-        'token': auth['token'], 'token-auth-id': auth['token_auth_id'],
+        'appid': APPID,
+        'app-package': APP_PACKAGE,
+        'nonce': _new_nonce(),
+        'timestamp': _new_ts(),
+        'token': auth['token'],
+        'token-auth-id': auth['token_auth_id'],
         'app-version': APP_VERSION,
     }
     sig = _sign(hdrs, body)
-    cmd = ['curl','-s','-m',str(timeout),'-X','POST', HOST + path,
-        '-H','Content-Type: application/json; charset=UTF-8',
-        '-H','User-Agent: okhttp/4.9.3.7',
-        '-H',f'app-key-version: {APP_KEY_VERSION}',
-        '-H',f'app-package: {APP_PACKAGE}',
-        '-H',f'appid: {APPID}',
-        '-H',f'app-version: {APP_VERSION}',
-        '-H',f'versionName: {VERSION_NAME}',
-        '-H','lang: zh-CN','-H','os-type: 1','-H','risk-sign: 2','-H','t-route-tag:',
-        '-H',f'nonce: {hdrs["nonce"]}',
-        '-H',f'timestamp: {hdrs["timestamp"]}',
-        '-H',f'token: {auth["token"]}',
-        '-H',f'token-auth-id: {auth["token_auth_id"]}',
-        '-H',f'signature: {sig}',
-        '--data-binary', body]
+
+    headers = [
+        'Content-Type: application/json; charset=UTF-8',
+        'User-Agent: okhttp/4.9.3.7',
+        f'app-key-version: {APP_KEY_VERSION}',
+        f'app-package: {APP_PACKAGE}',
+        f'appid: {APPID}',
+        f'app-version: {APP_VERSION}',
+        f'versionName: {VERSION_NAME}',
+        'lang: zh-CN',
+        'os-type: 1',
+        'risk-sign: 2',
+        't-route-tag:',
+        f'nonce: {hdrs["nonce"]}',
+        f'timestamp: {hdrs["timestamp"]}',
+        f'token: {auth["token"]}',
+        f'token-auth-id: {auth["token_auth_id"]}',
+        f'signature: {sig}',
+    ]
+
+    config_lines = [
+        'url = ' + _curl_config_quote(HOST + path),
+        'request = "POST"',
+    ]
+    config_lines.extend(
+        'header = ' + _curl_config_quote(header)
+        for header in headers
+    )
+    config_lines.append('data-binary = ' + _curl_config_quote(body))
+    config = '\n'.join(config_lines) + '\n'
+
     import subprocess
-    r = subprocess.run(cmd, capture_output=True, text=True,
-                       encoding='utf-8', errors='replace')
+    r = subprocess.run(
+        ['curl', '--silent', '--max-time', str(timeout),
+         '--config', '-'],
+        input=config,
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+        errors='replace',
+    )
+
     try:
         return json.loads(r.stdout)
     except Exception:
-        return {"http_error": r.returncode, "body": "non_json_response"}
-
+        return {
+            "http_error": r.returncode,
+            "body": "non_json_response",
+        }
 def _db():
     con = sqlite3.connect(CACHE_DB)
     con.execute("""CREATE TABLE IF NOT EXISTS cloud_data(
